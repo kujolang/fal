@@ -10,5 +10,5 @@ Contract version: `1.0.1`.
 | Authentication/security | PASS | Key auth, HTTPS, host policy, redaction fixtures. |
 | Deterministic tests | PASS | Three offline tests. |
 | Kennel/exports | PASS | Valid manifest and explicit exports. |
-| Clean-room/release | PENDING | Complete after immutable tag. |
+| Clean-room/release | PASS | Fresh v0.1.1 install, reinstall, validation, installed smoke, and immutable tag. |
 | Documentation | PASS | README, reports, example, AGENTS. |
