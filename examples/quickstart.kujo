@@ -1,0 +1,4 @@
+from fal import create_client, submit
+client := create_client({"model": "fal-ai/flux/schnell"})
+request := submit(client, {"input": {"prompt": "A monochrome Kujo mascot"}})
+print(request["data"]["request_id"])

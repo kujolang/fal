@@ -1,0 +1,2 @@
+test_setup { from fal import create_client }
+test "installed root export resolves" { assert_equal(create_client({})["base_url"], "https://queue.fal.run") }

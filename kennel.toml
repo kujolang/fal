@@ -1,0 +1,32 @@
+[package]
+name = "fal"
+version = "0.1.0"
+description = "Native fal.ai queue and media inference client for Kujo."
+license = "MIT"
+authors = ["Kujolang <contact@kujolang.ai>"]
+repository = "https://github.com/kujolang/fal"
+keywords = ["kujo", "fal", "media", "queue"]
+categories = ["ai", "developer-tools"]
+readme = "README.md"
+[package.status]
+stage = "experimental"
+stability = "early"
+public_api = true
+[kujo]
+minimum_version = "1.0.2"
+entry = "fal.kujo"
+sources = ["src", "."]
+includes = ["README.md", "CHANGELOG.md", "docs", "examples", "tests", "AGENTS.md"]
+excludes = [".git", "kennel_packages", "dist", "build", "node_modules", ".loop-engineering"]
+[build]
+command = ""
+output = "dist"
+artifacts = []
+[dependencies]
+[dev-dependencies]
+[scripts]
+test = "kujo test-run tests/native_tests.kujo"
+verify-offline = "bash scripts/release_quality_gate.sh"
+[package.exports]
+fal = "src/fal.kujo"
+client = "src/fal.kujo"
