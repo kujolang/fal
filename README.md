@@ -1,6 +1,6 @@
 # fal.ai Provider for Kujo
 
-[![Version](https://img.shields.io/badge/version-0.1.1-black)](https://github.com/kujolang/fal/releases/tag/v0.1.1)
+[![Version](https://img.shields.io/badge/version-0.1.1-black)](https://github.com/kujolang/fal/tree/v0.1.1)
 [![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-black)](https://github.com/kujolang/kujo)
 
@@ -9,6 +9,8 @@ cancel image, video, audio, and other model requests without flattening them to
 chat.
 
 ## Install
+
+The current branch requires Kujo 1.3.0 or later for HTTP redirect control.
 
 ```bash
 kujo kennel add github:kujolang/fal@v0.1.1
@@ -36,6 +38,8 @@ print(request["data"]["request_id"])
 
 fal.ai is a queued media inference platform. The native API exposes submit,
 status, result, and cancel paths with model schemas and output references.
+Submit uses the complete model endpoint. Status, result, and cancel use the
+model owner and app followed by the request ID.
 
 ```kujo
 from fal import create_client, submit, status, result, cancel
@@ -60,9 +64,9 @@ explicit and useful.
 
 ## Authentication and security
 
-Set `FAL_KEY`. Requests use `https://queue.fal.run`, reject unsafe endpoints,
-and redact credentials. Provider-returned output URLs are references and are
-not fetched automatically.
+Set `FAL_KEY` for authenticated endpoints. An empty key sends a request
+without an authorization header. Requests use HTTPS and disable redirects.
+Provider-returned output URLs are preserved as data for the caller.
 
 ## Testing and docs
 

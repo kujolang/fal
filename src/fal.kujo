@@ -1,19 +1,141 @@
-func get(o, k, f) { if type(o) == "dict" && has_key(o, k) { return o[k] }; return f }
-func redact(v, s) { if type(v) == "string" && type(s) == "string" && s != "" { return replace(v, s, "[REDACTED]") }; return v }
-func valid(u) { if type(u) != "string" || trim(u) == "" { return "fal base URL required." }; if contains(u, "@") || contains(u, "?") || contains(u, "#") { return "fal URL unsafe." }; if contains(lower(u), "https://") { return "" }; return "fal endpoint must use HTTPS." }
-func create_client_impl(config) { if type(config) != "dict" { config := {} }; base := get(config, "base_url", "https://queue.fal.run"); key := get(config, "key", env("FAL_KEY")); if type(key) != "string" { key := "" }; return {"base_url": base, "key": key, "model": get(config, "model", ""), "timeout": get(config, "timeout", 60.0), "transport": get(config, "transport", null), "validation_error": valid(base)} }
-func transport_for(c) { if type(get(c, "transport", null)) == "function" { return c["transport"] }; return http_request }
-func request(c, method, path, payload) {
-	if c["validation_error"] != "" { return {"ok": false, "message": c["validation_error"]} }
-	h := {"Content-Type": "application/json", "Authorization": "Key " + c["key"]}; o := {"method": method, "timeout": c["timeout"], "_headers": h}; if type(payload) == "dict" { o["_body"] := to_json(payload) }
-	result := transport_for(c)(c["base_url"] + path, o)
-	match result {
-		case Err(e): { return {"ok": false, "message": redact(to_string(e), c["key"])} }
-		case Ok(r): { s := get(r, "_status", 0); raw := get(r, "_body", ""); d := null; try { d = parse_json(raw) } except e { d = {} }; if s < 200 || s > 299 { return {"ok": false, "status_code": s, "data": d} }; return {"ok": true, "status_code": s, "data": d} }
+QUEUE_BASE := "https://queue.fal.run"
+
+func get(value, key, fallback) {
+	if type(value) == "dict" && has_key(value, key) { return value[key] }
+	return fallback
+}
+
+func https_endpoint(value) {
+	if type(value) != "string" { return "" }
+	url := trim(value)
+	if regex_match(url, "[\\x00-\\x20\\x7f@?#\\\\]") { return "" }
+	if !regex_match(lower(url), "^https://(?:[a-z0-9][a-z0-9.-]*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?(?:/[a-z0-9._~/-]*)?$") { return "" }
+	for part in split(url, "/") {
+		if part == "." || part == ".." { return "" }
+	}
+	return regex_replace(url, "/+$", "")
+}
+
+func redact(text, key) {
+	if type(text) == "string" && key != "" { return replace(text, key, "[REDACTED]") }
+	return text
+}
+
+func redact_json(value, key) {
+	if type(value) == "string" { return redact(value, key) }
+	if type(value) != "dict" && type(value) != "array" { return value }
+	encoded := to_json(value)
+	key_literal := to_json(key)
+	if contains(encoded, substring(key_literal, 1, len(key_literal) - 1)) == 0 { return value }
+	// Treat each string as JSON so escaped strings and property names stay valid.
+	pattern := "\"(?:[^\"\\\\]|\\\\.)*\""
+	between := regex_split(encoded, pattern)
+	out := []
+	index := 0
+	for token in regex_find_all(encoded, pattern) {
+		out = push(out, between[index])
+		out = push(out, to_json(redact(parse_json(token), key)))
+		index = index + 1
+	}
+	return parse_json(join(push(out, between[index]), ""))
+}
+
+func valid_model(value) {
+	return type(value) == "string" && regex_match(value, "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$")
+}
+
+func valid_id(value) {
+	return type(value) == "string" && regex_match(value, "^[A-Za-z0-9_][A-Za-z0-9._-]*$")
+}
+
+func create_client_impl(config) {
+	base := https_endpoint(get(config, "base_url", QUEUE_BASE))
+	key := get(config, "key", null)
+	if key == null { key = env("FAL_KEY") }
+	if type(key) != "string" { key = "" }
+	problem := ""
+	if base == "" { problem = "fal endpoint must be a valid HTTPS URL." }
+	return {"base_url":base,"key":key,"model":get(config,"model",""),"timeout":get(config,"timeout",60.0),"transport":get(config,"transport",null),"validation_error":problem}
+}
+
+func decode(response, operation, key) {
+	status_code := get(response, "_status", 0)
+	if type(status_code) != "int" || status_code < 100 || status_code > 599 {
+		return {"ok":false,"message":"fal returned an invalid HTTP status."}
+	}
+	body := get(response, "_body", "")
+	success := status_code >= 200 && status_code <= 299
+	if body == "" && success && (operation == "cancel" || (operation == "result" && status_code == 204)) {
+		return {"ok":true,"status_code":status_code,"data":{}}
+	}
+	data := null
+	try { data = parse_json(body) } except error {
+		return {"ok":false,"status_code":status_code,"message":"fal returned invalid JSON.","data":{}}
+	}
+	if key != "" && (contains(body, key) == 1 || contains(body, "\\") == 1) { data = redact_json(data, key) }
+	if success && operation != "result" && type(data) != "dict" {
+		return {"ok":false,"status_code":status_code,"message":"fal returned an invalid queue response.","data":{}}
+	}
+	if success && operation == "submit" && !valid_id(get(data, "request_id", null)) {
+		return {"ok":false,"status_code":status_code,"message":"fal returned no usable queue request ID.","data":data}
+	}
+	return {"ok":success,"status_code":status_code,"data":data}
+}
+
+func request(client, operation, method, path, payload) {
+	base := https_endpoint(get(client, "base_url", ""))
+	if base == "" { return {"ok":false,"message":"fal endpoint must be a valid HTTPS URL."} }
+	key := get(client, "key", "")
+	if type(key) != "string" || regex_match(key, "[\\x00-\\x20\\x7f]") {
+		return {"ok":false,"message":"fal key contains invalid header characters."}
+	}
+	timeout := get(client, "timeout", 60.0)
+	if (type(timeout) != "int" && type(timeout) != "float") || timeout <= 0 || timeout - timeout != 0 {
+		return {"ok":false,"message":"fal timeout must be a positive finite number."}
+	}
+	headers := {}
+	if key != "" { headers["Authorization"] := "Key " + key }
+	options := {"method":method,"timeout":timeout,"redirects":"none","_headers":headers}
+	if type(payload) == "dict" {
+		headers["Content-Type"] := "application/json"
+		options["_headers"] := headers
+		options["_body"] := to_json(payload)
+	}
+	transport := get(client, "transport", null)
+	if type(transport) != "function" { transport = http_request }
+	reply := transport(base + path, options)
+	match reply {
+		case Err(error): { return {"ok":false,"message":redact(to_string(error),key)} }
+		case Ok(response): { return decode(response, operation, key) }
+		case other: { return {"ok":false,"message":"fal transport must return a Result."} }
 	}
 }
+
+func submit_impl(client, options) {
+	if type(options) != "dict" { options = {} }
+	model := get(options, "model", get(client, "model", ""))
+	if !valid_model(model) { return {"ok":false,"message":"fal model ID is invalid."} }
+	input := get(options, "input", null)
+	if has_key(options, "input") == 0 {
+		input = {}
+		for field in keys(options) {
+			if field != "model" { input[field] := options[field] }
+		}
+	}
+	if type(input) != "dict" { return {"ok":false,"message":"fal input must be an object."} }
+	return request(client, "submit", "POST", "/" + model, input)
+}
+
+func lifecycle(client, operation, method, model, request_id, suffix) {
+	if !valid_model(model) { return {"ok":false,"message":"fal model ID is invalid."} }
+	if !valid_id(request_id) { return {"ok":false,"message":"fal request ID is invalid."} }
+	segments := split(model, "/")
+	app := join(slice(segments, 0, min(2, len(segments))), "/")
+	return request(client, operation, method, "/" + app + "/requests/" + request_id + suffix, null)
+}
+
 export create_client := create_client_impl
-export submit := func(c, options) { p := options; if type(p) != "dict" { p := {} }; model := get(p, "model", c["model"]); return request(c, "POST", "/" + model, get(p, "input", p)) }
-export status := func(c, model, request_id) { return request(c, "GET", "/" + model + "/requests/" + request_id + "/status", {}) }
-export result := func(c, model, request_id) { return request(c, "GET", "/" + model + "/requests/" + request_id, {}) }
-export cancel := func(c, model, request_id) { return request(c, "PUT", "/" + model + "/requests/" + request_id + "/cancel", {}) }
+export submit := submit_impl
+export status := func(client, model, request_id) { return lifecycle(client,"status","GET",model,request_id,"/status") }
+export result := func(client, model, request_id) { return lifecycle(client,"result","GET",model,request_id,"") }
+export cancel := func(client, model, request_id) { return lifecycle(client,"cancel","PUT",model,request_id,"/cancel") }

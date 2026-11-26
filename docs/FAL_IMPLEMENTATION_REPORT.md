@@ -6,9 +6,9 @@ Native fal.ai queue lifecycle client for media and other model inference.
 
 ## Official API Evidence
 
-- https://docs.fal.ai/model-apis/queue
-- https://docs.fal.ai/model-apis/queue/requests
-- https://docs.fal.ai/model-apis/queue/status
+- https://fal.ai/docs/api-reference/inference-api/queue/submit-path
+- https://fal.ai/docs/api-reference/inference-api/queue/result
+- https://fal.ai/docs/api-reference/inference-api/queue/status
 
 ## Evidence Date
 

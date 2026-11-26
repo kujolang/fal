@@ -2,3 +2,77 @@ test_setup { from src.fal import create_client, submit, status, result, cancel }
 test "queue submit preserves model and Key auth" { c := create_client({"key": "fixture", "model": "fal-ai/flux/schnell", "transport": func(url, options) { assert_equal(url, "https://queue.fal.run/fal-ai/flux/schnell"); assert_equal(options["_headers"]["Authorization"], "Key fixture"); return Ok({"_status": 200, "_body": "{\"request_id\":\"req_1\",\"status\":\"IN_QUEUE\"}"}) }}); assert_true(submit(c, {"input": {"prompt": "hello"}})["ok"]) }
 test "queue lifecycle paths are native" { c := create_client({"transport": func(url, options) { assert_equal(contains(url, "req_1"), 1); return Ok({"_status": 200, "_body": "{}"}) }}); assert_true(status(c, "model", "req_1")["ok"]); assert_true(result(c, "model", "req_1")["ok"]); assert_true(cancel(c, "model", "req_1")["ok"]) }
 test "unsafe endpoint rejected" { assert_true(create_client({"base_url": "http://queue.fal.run"})["validation_error"] != "") }
+
+test "endpoint suffix is used only for submit" {
+    client := create_client({"key":"","transport":func(url, options) {
+        assert_equal(options["redirects"], "none")
+        assert_equal(has_key(options["_headers"], "Authorization"), 0)
+        if options["method"] == "POST" {
+            assert_equal(url, "https://queue.fal.run/fal-ai/flux/schnell")
+            assert_equal(parse_json(options["_body"]), {"prompt":"fixture"})
+            return Ok({"_status":202, "_body":"{\"request_id\":\"req_1\"}"})
+        }
+        if options["method"] == "GET" {
+            assert_equal(has_key(options, "_body"), 0)
+            if url == "https://queue.fal.run/fal-ai/flux/requests/req_1/status" {
+                return Ok({"_status":200, "_body":"{\"status\":\"COMPLETED\"}"})
+            }
+            assert_equal(url, "https://queue.fal.run/fal-ai/flux/requests/req_1")
+            return Ok({"_status":200, "_body":"[{\"url\":\"https://media.example/image.png\"}]"})
+        }
+        if options["method"] == "PUT" {
+            assert_equal(url, "https://queue.fal.run/fal-ai/flux/requests/req_1/cancel")
+            assert_equal(has_key(options, "_body"), 0)
+            return Ok({"_status":202, "_body":""})
+        }
+        return Err("unexpected operation")
+    }})
+    model := "fal-ai/flux/schnell"
+    assert_equal(submit(client, {"model":model, "prompt":"fixture"})["data"]["request_id"], "req_1")
+    assert_equal(status(client, model, "req_1")["data"]["status"], "COMPLETED")
+    assert_equal(result(client, model, "req_1")["data"][0]["url"], "https://media.example/image.png")
+    assert_equal(cancel(client, model, "req_1")["status_code"], 202)
+}
+
+test "invalid client inputs fail before dispatch" {
+    unused := func(url, options) { return Err("unexpected transport call") }
+    client := create_client({"key":"", "model":"fal-ai/flux/schnell", "transport":unused})
+    assert_equal(submit(client, {"input":[]})["message"], "fal input must be an object.")
+    assert_equal(status(client, "", "req_1")["message"], "fal model ID is invalid.")
+    assert_equal(result(client, "fal-ai/flux", "")["message"], "fal request ID is invalid.")
+    client = create_client({"key":"", "timeout":0, "model":"fal-ai/flux", "transport":unused})
+    assert_equal(submit(client, {})["message"], "fal timeout must be a positive finite number.")
+}
+
+test "queue success and failure enforce their response contracts" {
+    client := create_client({"key":"", "model":"fal-ai/flux", "transport":func(url, options) {
+        return Ok({"_status":204, "_body":""})
+    }})
+    assert_equal(submit(client, null)["ok"], false)
+    assert_equal(cancel(client, "fal-ai/flux", "req_1")["ok"], true)
+    client = create_client({"key":"", "transport":func(url, options) {
+        return Ok({"_status":200, "_body":"[]"})
+    }})
+    assert_equal(status(client, "fal-ai/flux", "req_1")["message"], "fal returned an invalid queue response.")
+    client = create_client({"key":"", "transport":func(url, options) {
+        return Ok({"_status":422, "_body":"{\"detail\":[{\"msg\":\"invalid input\"}]}"})
+    }})
+    rejected := result(client, "fal-ai/flux", "req_1")
+    assert_equal(rejected["ok"], false)
+    assert_equal(rejected["status_code"], 422)
+    assert_equal(rejected["data"]["detail"][0]["msg"], "invalid input")
+}
+
+test "configured credential is scrubbed from structured and transport diagnostics" {
+    fixture_key := "fixture:\"\\key"
+    client := create_client({"key":fixture_key, "transport":func(url, options) {
+        observed_key := replace(options["_headers"]["Authorization"], "Key ", "")
+        return Ok({"_status":401, "_body":to_json({"detail":[{"msg":"failed " + observed_key}]})})
+    }})
+    reply := result(client, "fal-ai/flux", "req_1")
+    assert_equal(reply["data"]["detail"][0]["msg"], "failed [REDACTED]")
+    client = create_client({"key":fixture_key, "transport":func(url, options) {
+        return Err("request failed " + options["_headers"]["Authorization"])
+    }})
+    assert_equal(result(client, "fal-ai/flux", "req_1")["message"], "request failed Key [REDACTED]")
+}
