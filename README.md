@@ -11,6 +11,9 @@ chat.
 ## Install
 
 The current branch requires Kujo 1.3.0 or later for HTTP redirect control.
+On Kujo 1.3.0 through 1.8.1, use `kujo run consumer.kujo --interpreter` for
+applications supplying a custom transport. The default engine was verified
+with Kujo 1.10.0.
 
 ```bash
 kujo kennel add github:kujolang/fal@v0.1.1
