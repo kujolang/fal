@@ -104,10 +104,10 @@ func request(client, operation, method, path, payload) {
 	transport := get(client, "transport", null)
 	if type(transport) != "function" { transport = http_request }
 	reply := transport(base + path, options)
+	if type(reply) != "result" { return {"ok":false,"message":"fal transport must return a Result."} }
 	match reply {
 		case Err(error): { return {"ok":false,"message":redact(to_string(error),key)} }
 		case Ok(response): { return decode(response, operation, key) }
-		case other: { return {"ok":false,"message":"fal transport must return a Result."} }
 	}
 }
 

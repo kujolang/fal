@@ -76,3 +76,12 @@ test "configured credential is scrubbed from structured and transport diagnostic
     }})
     assert_equal(result(client, "fal-ai/flux", "req_1")["message"], "request failed Key [REDACTED]")
 }
+
+test "queue operations report a malformed transport reply" {
+    client := create_client({"key":"fixture","transport":func(url,options) {
+        return {"_status":200,"_body":"{}"}
+    }})
+    reply := status(client,"fal-ai/flux","req_1")
+    assert_false(reply["ok"])
+    assert_equal(reply["message"],"fal transport must return a Result.")
+}
