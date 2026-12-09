@@ -37,3 +37,9 @@ Each queue operation makes one call to the supplied transport. The repository
 has no polling loop, persistence, asynchronous workers, SDK dependencies,
 or hosted CI workflow. Verification used deterministic local fixtures
 without provider credentials or paid requests.
+
+## Transport result follow-up, December 9, 2026
+
+On `main` at `c880fa1`, a native transport that returned a dictionary instead of a Result fell through to no usable failure response. The request boundary now returns a structured error explicitly. The source review also checked queue submit and lifecycle paths, injected transport, JSON and credentials, tests, and package exports. The package has no persistent state, poller, MCP tools, model prompts, or dependency beyond the runtime. The caller controls polling and holds the returned output references. No performance change is claimed.
+
+The new queue status fixture failed with an invalid index operation on the baseline. All eight offline tests and the source consumer smoke passed on Kujo 1.10.0 after the fix. `git diff --check` passed. Verification used local fixtures.
