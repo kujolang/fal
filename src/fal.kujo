@@ -1,5 +1,7 @@
 QUEUE_BASE := "https://queue.fal.run"
 
+RESPONSE_LIMIT := 8388608
+
 func get(value, key, fallback) {
 	if type(value) == "dict" && has_key(value, key) { return value[key] }
 	return fallback
@@ -64,6 +66,9 @@ func decode(response, operation, key) {
 		return {"ok":false,"message":"fal returned an invalid HTTP status."}
 	}
 	body := get(response, "_body", "")
+	if type(body) != "string" || byte_length(body) > RESPONSE_LIMIT {
+		return {"ok":false,"status_code":status_code,"message":"fal returned an invalid or oversized response body."}
+	}
 	success := status_code >= 200 && status_code <= 299
 	if body == "" && success && (operation == "cancel" || (operation == "result" && status_code == 204)) {
 		return {"ok":true,"status_code":status_code,"data":{}}
@@ -95,7 +100,7 @@ func request(client, operation, method, path, payload) {
 	}
 	headers := {}
 	if key != "" { headers["Authorization"] := "Key " + key }
-	options := {"method":method,"timeout":timeout,"redirects":"none","_headers":headers}
+	options := {"method":method,"timeout":timeout,"redirects":"none","max_response_bytes":RESPONSE_LIMIT,"_headers":headers}
 	if type(payload) == "dict" {
 		headers["Content-Type"] := "application/json"
 		options["_headers"] := headers

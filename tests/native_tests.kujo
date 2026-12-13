@@ -85,3 +85,19 @@ test "queue operations report a malformed transport reply" {
     assert_false(reply["ok"])
     assert_equal(reply["message"],"fal transport must return a Result.")
 }
+
+test "native transport applies response and timeout bounds" {
+    client := create_client({"key":"fixture","timeout":7,"transport":func(url, options) {
+        assert_equal(options["timeout"],7)
+        assert_equal(options["max_response_bytes"],8388608)
+        return Ok({"_status":200,"_body":{}})
+    }})
+    reply := status(client,"model","req_1")
+    assert_false(reply["ok"])
+    assert_equal(reply["message"],"fal returned an invalid or oversized response body.")
+
+    client = create_client({"key":"fixture","timeout":0,"transport":func(url, options) {
+        return Err("unexpected fixture transport call")
+    }})
+    assert_equal(status(client,"model","req_1")["message"],"fal timeout must be a positive finite number.")
+}
