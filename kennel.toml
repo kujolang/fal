@@ -1,6 +1,6 @@
 [package]
 name = "fal"
-version = "0.1.1"
+version = "0.2.0"
 description = "Native fal.ai queue and media inference client for Kujo."
 license = "MIT"
 authors = ["Kujolang <contact@kujolang.ai>"]

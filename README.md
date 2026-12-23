@@ -1,6 +1,6 @@
 # fal.ai Provider for Kujo
 
-[![Version](https://img.shields.io/badge/version-0.1.1-black)](https://github.com/kujolang/fal/tree/v0.1.1)
+[![Version](https://img.shields.io/badge/version-0.2.0-black)](https://github.com/kujolang/fal/releases/tag/v0.2.0)
 [![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-black)](https://github.com/kujolang/kujo)
 
@@ -10,14 +10,16 @@ chat.
 
 ## Install
 
+Verified offline with Kujo 1.11.0 and Kennel 1.2.1.
+
 The current branch requires Kujo 1.3.0 or later for HTTP redirect control.
 On Kujo 1.3.0 through 1.8.1, use `kujo run consumer.kujo --interpreter` for
 applications supplying a custom transport. The default engine was verified
 with Kujo 1.10.0.
 
 ```bash
-kujo kennel add github:kujolang/fal@v0.1.1
-kujo kennel install
+kennel add github:kujolang/fal@v0.2.0
+kennel install
 ```
 
 ## 30-second quick start
